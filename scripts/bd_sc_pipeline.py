@@ -206,8 +206,14 @@ def parse_listing(html, div, kind, start):
         cell = a.find_parent("td")
         cell_txt = cell.get_text(" ", strip=True) if cell else a.get_text(" ", strip=True)
         pdf = a["href"].strip()
-        if pdf.startswith("/"):
+        if pdf.startswith("http://") or pdf.startswith("https://"):
+            pass
+        elif pdf.startswith("../"):
+            pdf = "https://www.supremecourt.gov.bd/" + pdf.lstrip("./")
+        elif pdf.startswith("/"):
             pdf = "https://www.supremecourt.gov.bd" + pdf
+        else:
+            pdf = "https://www.supremecourt.gov.bd/web/" + pdf
         link_txt = a.get_text(" ", strip=True)
         parties = tds[2].get_text(" ", strip=True) if len(tds) > 2 else ""
         desc = tds[3].get_text(" ", strip=True) if len(tds) > 3 else ""
@@ -294,34 +300,77 @@ def cmd_crawl(a):
 
 def cmd_download(a):
     import requests
-    s = requests.Session()
-    out = Path(a.out_dir); out.mkdir(parents=True, exist_ok=True)
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
     manifest = out / "download_manifest.jsonl"
     done = set()
     if manifest.exists():
         for line in manifest.open(encoding="utf-8"):
-            try: done.add(json.loads(line)["doc_id"])
-            except Exception: pass
-    recs = [json.loads(l) for l in Path(a.meta).open(encoding="utf-8")]
-    if a.limit: recs = recs[: a.limit]
+            try:
+                rec = json.loads(line)
+                if rec.get("ok") is True and rec.get("doc_id"):
+                    done.add(rec["doc_id"])
+            except Exception:
+                pass
+
+    recs = [json.loads(l) for l in Path(a.meta).open(encoding="utf-8") if l.strip()]
+    if a.limit:
+        recs = recs[: a.limit]
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/pdf,*/*",
+    }
+
     with manifest.open("a", encoding="utf-8") as mf:
         for i, r in enumerate(recs, 1):
             target = out / f"{r['doc_id']}.pdf"
-            if r["doc_id"] in done and target.exists():
+            if r["doc_id"] in done and target.exists() and target.stat().st_size > 0:
                 continue
-            try:
-                resp = s.get(r["pdf_url"], timeout=90, headers={"User-Agent": UA})
-                ok = resp.status_code == 200 and resp.content[:5] == b"%PDF-"
-                if ok:
-                    target.write_bytes(resp.content)
-                mf.write(json.dumps({"doc_id": r["doc_id"], "ok": ok, "status": resp.status_code,
-                                     "bytes": len(resp.content),
-                                     "sha256": hashlib.sha256(resp.content).hexdigest() if ok else None},
-                                    ensure_ascii=False) + "\n")
-                print(f"[{i}/{len(recs)}] {'saved' if ok else 'FAILED'} {target.name} ({len(resp.content)} B)")
-            except Exception as e:                                  # noqa
-                print(f"[{i}/{len(recs)}] ERROR {e}")
-            mf.flush(); time.sleep(a.delay)
+
+            ok = False
+            status_code = None
+            content = b""
+            last_err = None
+
+            for attempt in range(1, 4):
+                try:
+                    resp = requests.get(r["pdf_url"], timeout=45, headers=headers, allow_redirects=True)
+                    status_code = resp.status_code
+                    content = resp.content or b""
+                    if status_code == 200 and b"%PDF" in content[:1024] and len(content) > 500:
+                        ok = True
+                        break
+                    last_err = f"status={status_code}, bytes={len(content)}"
+                except Exception as e:
+                    last_err = str(e)
+                if attempt < 3:
+                    time.sleep(DELAY * attempt)
+
+            if ok:
+                target.write_bytes(content)
+                done.add(r["doc_id"])
+                mf.write(json.dumps({
+                    "doc_id": r["doc_id"],
+                    "ok": True,
+                    "status": status_code,
+                    "bytes": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                }, ensure_ascii=False) + "\n")
+                print(f"[{i}/{len(recs)}] saved {target.name} ({len(content)} B)")
+            else:
+                mf.write(json.dumps({
+                    "doc_id": r["doc_id"],
+                    "ok": False,
+                    "status": status_code,
+                    "bytes": len(content),
+                    "error": last_err,
+                    "sha256": None,
+                }, ensure_ascii=False) + "\n")
+                print(f"[{i}/{len(recs)}] FAILED {target.name} ({len(content)} B) [{last_err}]")
+
+            mf.flush()
+            time.sleep(a.delay)
 
 # --------------------------------------------------------------------------
 # 4. Text extraction
