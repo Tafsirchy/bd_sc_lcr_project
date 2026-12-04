@@ -1,0 +1,8 @@
+venv/
+raw_metadata/
+raw_pdfs/
+working/
+annotation/*/pair_key.jsonl
+models/
+__pycache__/
+*.pyc

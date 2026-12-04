@@ -1,0 +1,33 @@
+# config.yaml - ONE place for the numbers. Scripts take them as CLI flags; copy values from here (no script reads this file, on purpose: no hidden magic).
+project: Thesis26-LCR
+seed: 42
+snapshot: {judgments_type_id: 5, divisions: [ad, hcd]}
+queries:
+  total: 200
+  waves: 2                       # 100 + 100
+  quota: {Criminal: 40, Civil: 40, "Constitutional/Writ": 50, "Commercial & IP": 30, "Tax & Revenue": 20, "Administrative & Misc": 20}
+  ad_min: 20                     # PROPOSAL, unconfirmed (open question)
+  min_words_eligible: 900
+  query_text_words: [400, 600]
+  decade_bins: ["pre-2010", "2010-2019", "2020-2026"]
+pool:
+  P: 60                          # CHANGED in v5 (v4 used ~55)
+  bm25_top: 30
+  dense_top: 30
+  rrf_top: 20
+  depth_for_rrf: 100
+  filters: [self, short_disposal, same_litigation, earlier_date_only]
+dense:
+  model: BAAI/bge-m3
+  baseline_model: BAAI/bge-base-en-v1.5
+  chunk_words: 330
+  stride_words: 230
+annotation:
+  scale: [0, 1, 2, 3]            # DRAFT rubric
+  dual_share: 0.2                # budget upper bound
+  recheck_per_1000: 100
+  gate_pilot: {qwk: 0.6, ci_lower: 0.5}
+  pause_below_qwk: 0.55
+  minutes_per_pair_assumed: [1.5, 3]
+splits: {mode: holdout, ratios: [0.7, 0.15, 0.15], kfold_k: 5}
+evaluation: {metrics: [ndcg@5, ndcg@10, ndcg@20, recall@20, recall@50, map, mrr, p@5, p@10], rel_threshold: 2, gain: linear, bootstrap: 10000}

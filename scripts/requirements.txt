@@ -1,0 +1,16 @@
+# pip install -r requirements.txt     (Python 3.10+)
+requests
+beautifulsoup4
+lxml
+pdfplumber
+pytesseract          # + system packages: tesseract-ocr, tesseract-ocr-ben, poppler-utils
+pdf2image
+numpy
+pandas
+scipy
+scikit-learn         # only used to cross-check QWK; agreement.py has its own implementation
+openpyxl             # optional: .xlsx annotation sheets
+pyyaml
+faiss-cpu            # optional: numpy exact search gives the same result
+sentence-transformers  # needed for --embedder bge-m3 and finetune.py (also installs torch)
+faker                # only for the optional redact step
